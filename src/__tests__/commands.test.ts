@@ -306,6 +306,56 @@ describe("applyTrackedChange", () => {
       `Expected ${newState.doc} to match ${expected}`,
     );
   });
+
+  it("should only apply the modifications of the specified tracked change", async () => {
+    const doc = testBuilders.doc(
+      testBuilders.paragraph(
+        "fir",
+        testBuilders.deletion({ id: 1 }, "st"),
+        testBuilders.insertion({ id: 1 }, "e"),
+        " paragraph",
+      ),
+      testBuilders.modification(
+        {
+          id: 2,
+          type: "attr",
+          attrName: "src",
+          previousValue: "https://dskrpt.de/test-image",
+          newValue: "https://dskrpt.de/test-image-2",
+        },
+        testBuilders.image({ src: "https://dskrpt.de/test-image-2" }),
+      ),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    const newState = await new Promise<EditorState>((resolve) => {
+      applySuggestion(1)(editorState, (tr) => {
+        resolve(editorState.apply(tr));
+      });
+    });
+
+    const expected = testBuilders.doc(
+      testBuilders.paragraph("fire paragraph"),
+      testBuilders.modification(
+        {
+          id: 2,
+          type: "attr",
+          attrName: "src",
+          previousValue: "https://dskrpt.de/test-image",
+          newValue: "https://dskrpt.de/test-image-2",
+        },
+        testBuilders.image({ src: "https://dskrpt.de/test-image-2" }),
+      ),
+    );
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
 });
 
 describe("revertTrackedChanges", () => {
@@ -446,6 +496,56 @@ describe("revertTrackedChange", () => {
         testBuilders.deletion({ id: 2 }, "ond"),
         testBuilders.insertion({ id: 2 }, "undo"),
         " paragraph",
+      ),
+    );
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
+
+  it("should only revert the modifications of the specified tracked change", async () => {
+    const doc = testBuilders.doc(
+      testBuilders.paragraph(
+        "fir",
+        testBuilders.deletion({ id: 1 }, "st"),
+        testBuilders.insertion({ id: 1 }, "e"),
+        " paragraph",
+      ),
+      testBuilders.modification(
+        {
+          id: 2,
+          type: "attr",
+          attrName: "src",
+          previousValue: "https://dskrpt.de/test-image",
+          newValue: "https://dskrpt.de/test-image-2",
+        },
+        testBuilders.image({ src: "https://dskrpt.de/test-image-2" }),
+      ),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    const newState = await new Promise<EditorState>((resolve) => {
+      revertSuggestion(1)(editorState, (tr) => {
+        resolve(editorState.apply(tr));
+      });
+    });
+
+    const expected = testBuilders.doc(
+      testBuilders.paragraph("first paragraph"),
+      testBuilders.modification(
+        {
+          id: 2,
+          type: "attr",
+          attrName: "src",
+          previousValue: "https://dskrpt.de/test-image",
+          newValue: "https://dskrpt.de/test-image-2",
+        },
+        testBuilders.image({ src: "https://dskrpt.de/test-image-2" }),
       ),
     );
 
