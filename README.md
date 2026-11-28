@@ -412,8 +412,17 @@ This means that all content within the deletion mark will be deleted. The
 insertion mark and modification mark will be removed, and their contents left in
 the doc.
 
+When a deletion sits between two spaces, one of the spaces is removed too. Pass
+`{ collapseSpaces: false }` to keep both spaces, so that the result is exactly
+the suggested document.
+
 ```ts
-function applySuggestion(suggestionId: number): Command;
+function applySuggestion(
+  suggestionId: number | string,
+  from?: number,
+  to?: number,
+  options?: { collapseSpaces?: boolean },
+): Command;
 ```
 
 #### `applySuggestions`
@@ -439,8 +448,16 @@ This means that all content within deletion marks will be deleted. Insertion
 marks and modification marks will be removed, and their contents left in the
 doc.
 
+`options` works as for [`applySuggestion`](#applysuggestion). Call
+`applySuggestionsInRange(undefined, undefined, { collapseSpaces: false })` to
+apply all tracked changes and keep both spaces around each deletion.
+
 ```ts
-function applySuggestionsInRange(from?: number, to?: number): Command;
+function applySuggestionsInRange(
+  from?: number,
+  to?: number,
+  options?: { collapseSpaces?: boolean },
+): Command;
 ```
 
 #### `enableSuggestChanges`

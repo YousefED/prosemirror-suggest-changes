@@ -19,6 +19,9 @@ import { type SuggestionId } from "./generateId.js";
  *
  * If suggestionId is provided, will only add steps that impact
  * deletions, insertions, and modifications with that id.
+ *
+ * If collapseSpaces is true, an applied deletion between two spaces
+ * also removes one of the spaces.
  */
 function applySuggestionsToTransform(
   node: Node,
@@ -28,13 +31,14 @@ function applySuggestionsToTransform(
   suggestionId?: SuggestionId,
   from?: number,
   to?: number,
+  collapseSpacesOption = true,
 ) {
   const { blockBoundarySuggestion, deletion } = getSuggestionMarks(
     node.type.schema,
   );
   // Only an applied deletion joins two spaces. A reverted insertion must
   // give back the original text, with all of its spaces.
-  const collapseSpaces = markTypeToRevert === deletion;
+  const collapseSpaces = collapseSpacesOption && markTypeToRevert === deletion;
   const toApplyIsInSet =
     suggestionId === undefined
       ? (marks: readonly Mark[]) => markTypeToApply.isInSet(marks)
@@ -331,6 +335,16 @@ export function applySuggestions(
   return true;
 }
 
+/** Options for the commands that apply suggestions. */
+export interface ApplySuggestionsOptions {
+  /**
+   * If true (the default), a deletion between two spaces also removes
+   * one of the spaces when it is applied. If false, the result is
+   * exactly the suggested document.
+   */
+  collapseSpaces?: boolean;
+}
+
 /**
  * Command that applies all tracked changes in specified range.
  *
@@ -338,7 +352,11 @@ export function applySuggestions(
  * Insertion marks and modification marks will be removed, and their
  * contents left in the doc.
  */
-export function applySuggestionsInRange(from?: number, to?: number): Command {
+export function applySuggestionsInRange(
+  from?: number,
+  to?: number,
+  options: ApplySuggestionsOptions = {},
+): Command {
   return (state, dispatch) => {
     const { deletion, insertion } = getSuggestionMarks(state.schema);
 
@@ -351,6 +369,7 @@ export function applySuggestionsInRange(from?: number, to?: number): Command {
       undefined,
       from,
       to,
+      options.collapseSpaces,
     );
     applyModificationsToTransform(tr.doc, tr, 1, undefined, from, to);
     tr.setMeta(suggestChangesKey, { skip: true });
@@ -370,6 +389,7 @@ export function applySuggestion(
   suggestionId: SuggestionId,
   from?: number,
   to?: number,
+  options: ApplySuggestionsOptions = {},
 ): Command {
   return (state, dispatch) => {
     const { deletion, insertion } = getSuggestionMarks(state.schema);
@@ -383,6 +403,7 @@ export function applySuggestion(
       suggestionId,
       from,
       to,
+      options.collapseSpaces,
     );
     applyModificationsToTransform(tr.doc, tr, 1, suggestionId, from, to);
     if (!tr.steps.length) return false;

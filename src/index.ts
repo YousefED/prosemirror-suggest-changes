@@ -18,6 +18,7 @@ export {
   enableSuggestChanges,
   disableSuggestChanges,
   toggleSuggestChanges,
+  type ApplySuggestionsOptions,
 } from "./commands.js";
 
 export {

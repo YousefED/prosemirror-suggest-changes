@@ -8,6 +8,7 @@ import { assert, describe, it } from "vitest";
 import {
   applySuggestion,
   applySuggestions,
+  applySuggestionsInRange,
   revertSuggestion,
   revertSuggestions,
 } from "../commands.js";
@@ -169,6 +170,72 @@ describe("applyTrackedChanges", () => {
 
     const expected = testBuilders.doc(
       testBuilders.paragraph("first paragraph"),
+    );
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
+  it("should keep doubled spaces around deletions with collapseSpaces: false", async () => {
+    const doc = testBuilders.doc(
+      testBuilders.paragraph(
+        "first ",
+        testBuilders.deletion({ id: "1" }, "second"),
+        " third",
+      ),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    const newState = await new Promise<EditorState>((resolve) => {
+      applySuggestion("1", undefined, undefined, { collapseSpaces: false })(
+        editorState,
+        (tr) => {
+          resolve(editorState.apply(tr));
+        },
+      );
+    });
+
+    const expected = testBuilders.doc(testBuilders.paragraph("first  third"));
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
+  it("should keep doubled spaces around deletions across boundaries with collapseSpaces: false", async () => {
+    const doc = testBuilders.doc(
+      testBuilders.blockBoundarySuggestion(
+        { id: 1, type: "deletion" },
+        testBuilders.paragraph(
+          "first ",
+          testBuilders.deletion({ id: "1" }, "paragraph"),
+        ),
+      ),
+      testBuilders.paragraph(
+        testBuilders.deletion({ id: "1" }, "second"),
+        " paragraph",
+      ),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    const newState = await new Promise<EditorState>((resolve) => {
+      applySuggestionsInRange(undefined, undefined, { collapseSpaces: false })(
+        editorState,
+        (tr) => {
+          resolve(editorState.apply(tr));
+        },
+      );
+    });
+
+    const expected = testBuilders.doc(
+      testBuilders.paragraph("first  paragraph"),
     );
 
     assert(
