@@ -158,7 +158,13 @@ function applySuggestionsToTransform(
 function revertModifications(node: Node, pos: number, tr: Transform) {
   const { modification } = getSuggestionMarks(node.type.schema);
   const existingMods = node.marks.filter((mark) => mark.type === modification);
-  for (const mod of existingMods) {
+  // Revert a type change first. It keeps the attrs that the previous type
+  // also has, and the attr modifications then restore their previous values.
+  const orderedMods = [
+    ...existingMods.filter((mod) => mod.attrs["type"] === "nodeType"),
+    ...existingMods.filter((mod) => mod.attrs["type"] !== "nodeType"),
+  ];
+  for (const mod of orderedMods) {
     if (
       mod.attrs["type"] === "attr" &&
       typeof mod.attrs["attrName"] === "string"
@@ -184,7 +190,7 @@ function revertModifications(node: Node, pos: number, tr: Transform) {
       tr.setNodeMarkup(
         pos,
         node.type.schema.nodes[mod.attrs["previousValue"] as string],
-        null,
+        node.attrs,
       );
     } else {
       throw new Error("Unknown modification type");

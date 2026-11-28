@@ -514,6 +514,87 @@ describe("revertTrackedChanges", () => {
       `Expected ${newState.doc} to match ${expected}`,
     );
   });
+
+  it("should restore the attrs of a node when its type change is reverted", async () => {
+    const schemaWithAlign = new Schema({
+      nodes: {
+        doc: {
+          content: "block+",
+          marks: "insertion deletion modification blockBoundarySuggestion",
+        },
+        paragraph: {
+          content: "inline*",
+          group: "block",
+          attrs: { align: { default: "left" }, indent: { default: 0 } },
+        },
+        heading: {
+          content: "inline*",
+          group: "block",
+          attrs: { level: { default: 1 }, align: { default: "left" } },
+        },
+        text: { group: "inline" },
+      },
+      marks: addSuggestionMarks({}),
+    });
+    const customBuilders = builders(schemaWithAlign);
+
+    // align did not change, so it has no modification. indent is only
+    // an attr of paragraph.
+    const doc = customBuilders.doc(
+      customBuilders.modification(
+        {
+          id: 1,
+          type: "attr",
+          attrName: "indent",
+          previousValue: 2,
+          newValue: null,
+        },
+        customBuilders.modification(
+          {
+            id: 1,
+            type: "attr",
+            attrName: "level",
+            previousValue: null,
+            newValue: 2,
+          },
+          customBuilders.modification(
+            {
+              id: 1,
+              type: "nodeType",
+              previousValue: "paragraph",
+              newValue: "heading",
+            },
+            customBuilders.heading(
+              { level: 2, align: "center" },
+              "first paragraph",
+            ),
+          ),
+        ),
+      ),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    const newState = await new Promise<EditorState>((resolve) => {
+      revertSuggestions(editorState, (tr) => {
+        resolve(editorState.apply(tr));
+      });
+    });
+
+    const expected = customBuilders.doc(
+      customBuilders.paragraph(
+        { align: "center", indent: 2 },
+        "first paragraph",
+      ),
+    );
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
 });
 
 describe("revertTrackedChange", () => {
