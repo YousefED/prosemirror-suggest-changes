@@ -460,6 +460,60 @@ describe("revertTrackedChanges", () => {
       `Expected ${newState.doc} to match ${expected}`,
     );
   });
+
+  it("should keep the spaces around a reverted insertion", async () => {
+    const doc = testBuilders.doc(
+      testBuilders.paragraph(
+        "first ",
+        testBuilders.insertion({ id: 1 }, "second"),
+        " third",
+      ),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    const newState = await new Promise<EditorState>((resolve) => {
+      revertSuggestions(editorState, (tr) => {
+        resolve(editorState.apply(tr));
+      });
+    });
+
+    const expected = testBuilders.doc(testBuilders.paragraph("first  third"));
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
+
+  it("should keep the spaces around a reverted insertion across boundaries", async () => {
+    const doc = testBuilders.doc(
+      testBuilders.blockBoundarySuggestion(
+        { id: 1, type: "insertion" },
+        testBuilders.paragraph("first "),
+      ),
+      testBuilders.paragraph(" second"),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    const newState = await new Promise<EditorState>((resolve) => {
+      revertSuggestions(editorState, (tr) => {
+        resolve(editorState.apply(tr));
+      });
+    });
+
+    const expected = testBuilders.doc(testBuilders.paragraph("first  second"));
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
 });
 
 describe("revertTrackedChange", () => {

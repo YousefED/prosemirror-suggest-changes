@@ -29,7 +29,12 @@ function applySuggestionsToTransform(
   from?: number,
   to?: number,
 ) {
-  const { blockBoundarySuggestion } = getSuggestionMarks(node.type.schema);
+  const { blockBoundarySuggestion, deletion } = getSuggestionMarks(
+    node.type.schema,
+  );
+  // Only an applied deletion joins two spaces. A reverted insertion must
+  // give back the original text, with all of its spaces.
+  const collapseSpaces = markTypeToRevert === deletion;
   const toApplyIsInSet =
     suggestionId === undefined
       ? (marks: readonly Mark[]) => markTypeToApply.isInSet(marks)
@@ -92,7 +97,8 @@ function applySuggestionsToTransform(
         deletionTo < tr.doc.content.size
           ? tr.doc.textBetween(deletionTo, deletionTo + 1, "x", "x")
           : "";
-      const addedRange = prevChar === " " && nextChar === " " ? 1 : 0;
+      const addedRange =
+        collapseSpaces && prevChar === " " && nextChar === " " ? 1 : 0;
       tr.deleteRange(deletionFrom, deletionTo + addedRange);
       return false;
     }
@@ -140,7 +146,7 @@ function applySuggestionsToTransform(
         "x",
         "x",
       );
-      if (prevChar === " " && nextChar === " ") {
+      if (collapseSpaces && prevChar === " " && nextChar === " ") {
         tr.deleteRange(mappedJoinPoint, mappedJoinPoint + 1);
       }
     }
