@@ -554,4 +554,89 @@ describe("revertTrackedChange", () => {
       `Expected ${newState.doc} to match ${expected}`,
     );
   });
+
+  it("should revert a tracked change that only has modifications", () => {
+    const doc = testBuilders.doc(
+      testBuilders.paragraph("first paragraph"),
+      testBuilders.modification(
+        {
+          id: 1,
+          type: "attr",
+          attrName: "src",
+          previousValue: "https://dskrpt.de/test-image",
+          newValue: "https://dskrpt.de/test-image-2",
+        },
+        testBuilders.image({ src: "https://dskrpt.de/test-image-2" }),
+      ),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    // Not a promise: a command that returns false never dispatches.
+    let newState = editorState;
+    const result = revertSuggestion(1)(editorState, (tr) => {
+      newState = editorState.apply(tr);
+    });
+
+    assert(result, "Expected revertSuggestion to return true");
+
+    const expected = testBuilders.doc(
+      testBuilders.paragraph("first paragraph"),
+      testBuilders.image({ src: "https://dskrpt.de/test-image" }),
+    );
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
+
+  it("should revert the modifications of the specified tracked change", () => {
+    const doc = testBuilders.doc(
+      testBuilders.paragraph(
+        "fir",
+        testBuilders.deletion({ id: 1 }, "st"),
+        testBuilders.insertion({ id: 1 }, "e"),
+        " paragraph",
+      ),
+      testBuilders.modification(
+        {
+          id: 2,
+          type: "attr",
+          attrName: "src",
+          previousValue: "https://dskrpt.de/test-image",
+          newValue: "https://dskrpt.de/test-image-2",
+        },
+        testBuilders.image({ src: "https://dskrpt.de/test-image-2" }),
+      ),
+    );
+
+    const editorState = EditorState.create({
+      doc,
+    });
+
+    let newState = editorState;
+    const result = revertSuggestion(2)(editorState, (tr) => {
+      newState = editorState.apply(tr);
+    });
+
+    assert(result, "Expected revertSuggestion to return true");
+
+    const expected = testBuilders.doc(
+      testBuilders.paragraph(
+        "fir",
+        testBuilders.deletion({ id: 1 }, "st"),
+        testBuilders.insertion({ id: 1 }, "e"),
+        " paragraph",
+      ),
+      testBuilders.image({ src: "https://dskrpt.de/test-image" }),
+    );
+
+    assert(
+      eq(newState.doc, expected),
+      `Expected ${newState.doc} to match ${expected}`,
+    );
+  });
 });
