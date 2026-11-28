@@ -95,6 +95,11 @@ function suggestSetNodeMarkup(
       );
     });
 
+    const attrNames = new Set([
+      ...Object.keys(newNode.attrs),
+      ...Object.keys(oldNode.attrs),
+    ]);
+
     if (newNode.type.name !== oldNode.type.name) {
       // Code below is similar to trackAttrStep()
       const rebasedPos = rebasePos(
@@ -126,13 +131,42 @@ function suggestSetNodeMarkup(
         })
         .addToSet(marks);
 
-      trackedTransaction.setNodeMarkup(rebasedPos, newNode.type, null, marks);
+      // Track the attrs here, with the values of the old node. The new
+      // type can lack an attr of the old type, so trackAttrStep, which
+      // reads the node after the type change, cannot do it.
+      for (const attr of attrNames) {
+        if (newNode.attrs[attr] === oldNode.attrs[attr]) continue;
+        const existingAttrMod = marks.find(
+          (mark) =>
+            mark.type === modification &&
+            mark.attrs["type"] === "attr" &&
+            mark.attrs["attrName"] === attr,
+        );
+        if (existingAttrMod) {
+          marks = existingAttrMod.removeFromSet(marks);
+        }
+        marks = modification
+          .create({
+            id: suggestionId,
+            type: "attr",
+            attrName: attr,
+            // oxlint-disable-next-line typescript/no-unsafe-assignment
+            previousValue: oldNode.attrs[attr],
+            // oxlint-disable-next-line typescript/no-unsafe-assignment
+            newValue: newNode.attrs[attr],
+          })
+          .addToSet(marks);
+      }
+
+      trackedTransaction.setNodeMarkup(
+        rebasedPos,
+        newNode.type,
+        newNode.attrs,
+        marks,
+      );
+      return true;
     }
 
-    const attrNames = new Set([
-      ...Object.keys(newNode.attrs),
-      ...Object.keys(oldNode.attrs),
-    ]);
     for (const attr of attrNames) {
       if (newNode.attrs[attr] !== oldNode.attrs[attr]) {
         // delegate to trackAttrStep to handle the attribute change

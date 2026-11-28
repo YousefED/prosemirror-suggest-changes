@@ -2,12 +2,15 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 
+import { Schema } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
-import { eq } from "prosemirror-test-builder";
+import { builders, eq } from "prosemirror-test-builder";
 import { ReplaceAroundStep, findWrapping } from "prosemirror-transform";
 import { assert, describe, it } from "vitest";
 
+import { revertSuggestions } from "../commands.js";
 import { suggestReplaceAroundStep } from "../replaceAroundStep.js";
+import { addSuggestionMarks } from "../schema.js";
 
 import { type TaggedNode, testBuilders } from "../testing/testBuilders.js";
 
@@ -49,7 +52,8 @@ describe("ReplaceAroundStep", () => {
           id: 1,
           type: "attr",
           attrName: "level",
-          previousValue: 1,
+          // A paragraph has no level.
+          previousValue: null,
           newValue: 2,
         },
         testBuilders.modification(
@@ -421,5 +425,192 @@ describe("ReplaceAroundStep", () => {
       eq(trackedState.doc, expected),
       `Expected ${trackedState.doc} to match ${expected}`,
     );
+  });
+
+  describe("change the node type and attrs via setNodeMarkup", () => {
+    // paragraph and heading share the align attr. indent is only an
+    // attr of paragraph, level is only an attr of heading.
+    const schemaWithAlign = new Schema({
+      nodes: {
+        doc: {
+          content: "block+",
+          marks: "insertion deletion modification blockBoundarySuggestion",
+        },
+        paragraph: {
+          content: "inline*",
+          group: "block",
+          attrs: { align: { default: "left" }, indent: { default: 0 } },
+        },
+        heading: {
+          content: "inline*",
+          group: "block",
+          attrs: { level: { default: 1 }, align: { default: "left" } },
+        },
+        text: { group: "inline" },
+      },
+      marks: addSuggestionMarks({}),
+    });
+    const customBuilders = builders(schemaWithAlign);
+
+    function suggestSetNodeMarkup(
+      doc: TaggedNode,
+      attrs: Record<string, unknown> | null,
+    ) {
+      const editorState = EditorState.create({
+        doc,
+        selection: TextSelection.atStart(doc),
+      });
+
+      const originalTransaction = editorState.tr;
+      originalTransaction.setNodeMarkup(
+        0,
+        schemaWithAlign.nodes.heading,
+        attrs,
+      );
+
+      const step = originalTransaction.steps[0];
+      assert(
+        step instanceof ReplaceAroundStep,
+        "Could not create test ReplaceAroundStep",
+      );
+
+      const trackedTransaction = editorState.tr;
+      suggestReplaceAroundStep(
+        trackedTransaction,
+        editorState,
+        doc,
+        step,
+        [],
+        1,
+      );
+
+      return editorState.apply(trackedTransaction);
+    }
+
+    it("should keep the attrs that the new type also has", () => {
+      const doc = customBuilders.doc(
+        customBuilders.paragraph({ align: "center" }, "first paragraph"),
+      ) as TaggedNode;
+
+      const trackedState = suggestSetNodeMarkup(doc, {
+        level: 2,
+        align: "center",
+      });
+
+      const expected = customBuilders.doc(
+        customBuilders.modification(
+          {
+            id: 1,
+            type: "attr",
+            attrName: "indent",
+            previousValue: 0,
+            newValue: null,
+          },
+          customBuilders.modification(
+            {
+              id: 1,
+              type: "attr",
+              attrName: "level",
+              previousValue: null,
+              newValue: 2,
+            },
+            customBuilders.modification(
+              {
+                id: 1,
+                type: "nodeType",
+                previousValue: "paragraph",
+                newValue: "heading",
+              },
+              customBuilders.heading(
+                { level: 2, align: "center" },
+                "first paragraph",
+              ),
+            ),
+          ),
+        ),
+      );
+
+      assert(
+        eq(trackedState.doc, expected),
+        `Expected ${trackedState.doc} to match ${expected}`,
+      );
+    });
+
+    it("should track the previous value of each changed attr", () => {
+      const doc = customBuilders.doc(
+        customBuilders.paragraph(
+          { align: "center", indent: 2 },
+          "first paragraph",
+        ),
+      ) as TaggedNode;
+
+      const trackedState = suggestSetNodeMarkup(doc, null);
+
+      const expected = customBuilders.doc(
+        customBuilders.modification(
+          {
+            id: 1,
+            type: "attr",
+            attrName: "indent",
+            previousValue: 2,
+            newValue: null,
+          },
+          customBuilders.modification(
+            {
+              id: 1,
+              type: "attr",
+              attrName: "align",
+              previousValue: "center",
+              newValue: "left",
+            },
+            customBuilders.modification(
+              {
+                id: 1,
+                type: "attr",
+                attrName: "level",
+                previousValue: null,
+                newValue: 1,
+              },
+              customBuilders.modification(
+                {
+                  id: 1,
+                  type: "nodeType",
+                  previousValue: "paragraph",
+                  newValue: "heading",
+                },
+                customBuilders.heading(
+                  { level: 1, align: "left" },
+                  "first paragraph",
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      assert(
+        eq(trackedState.doc, expected),
+        `Expected ${trackedState.doc} to match ${expected}`,
+      );
+    });
+
+    it("should give back the node when the change is reverted", async () => {
+      const doc = customBuilders.doc(
+        customBuilders.paragraph(
+          { align: "center", indent: 2 },
+          "first paragraph",
+        ),
+      ) as TaggedNode;
+
+      const trackedState = suggestSetNodeMarkup(doc, null);
+
+      const newState = await new Promise<EditorState>((resolve) => {
+        revertSuggestions(trackedState, (tr) => {
+          resolve(trackedState.apply(tr));
+        });
+      });
+
+      assert(eq(newState.doc, doc), `Expected ${newState.doc} to match ${doc}`);
+    });
   });
 });
